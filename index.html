@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prostate Cancer Competing-Risk Calculator (research version)</title>
+<style>
+  :root { --navy:#1F3A68; --tint:#E8EEF7; --pc:#B23A3A; --oc:#1F3A68; --alive:#D5DDE8; --ink:#1F2937; --grey:#5B6472; --rule:#C9D1DD; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Arial, Helvetica, sans-serif; color:var(--ink); background:#F6F8FB; }
+  header { background:var(--navy); color:#fff; padding:18px 28px; }
+  header h1 { margin:0; font-size:22px; }
+  header p { margin:4px 0 0; font-size:14px; color:#D5DEEC; }
+  main { max-width:1080px; margin:22px auto; display:grid; grid-template-columns: 340px 1fr; gap:22px; padding:0 16px; }
+  .card { background:#fff; border:1px solid var(--rule); border-radius:6px; padding:18px 20px; }
+  h2 { font-size:16px; margin:0 0 12px; color:var(--navy); }
+  label { display:block; font-size:13px; font-weight:bold; margin:12px 0 4px; }
+  input, select { width:100%; padding:8px 10px; font-size:15px; border:1px solid var(--rule); border-radius:4px; background:#fff; }
+  .hint { font-size:12px; color:var(--grey); margin-top:3px; }
+  .row { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+  .res-grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  .horizon h3 { margin:0 0 8px; font-size:15px; }
+  .bar { display:flex; height:34px; border-radius:4px; overflow:hidden; border:1px solid var(--rule); }
+  .bar div { height:100%; }
+  .legend { display:flex; gap:14px; font-size:13px; margin:10px 0 2px; flex-wrap:wrap; }
+  .sw { display:inline-block; width:12px; height:12px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+  table.nums { width:100%; border-collapse:collapse; font-size:14px; margin-top:8px; }
+  table.nums td { padding:4px 2px; border-bottom:1px solid #EEF1F5; }
+  table.nums td:last-child { text-align:right; font-weight:bold; }
+  .le { margin-top:16px; padding:12px 14px; border-radius:6px; background:var(--tint); font-size:15px; }
+  .le b { color:var(--navy); }
+  svg text { font-family: Arial, sans-serif; }
+  .note { font-size:12px; color:var(--grey); line-height:1.45; }
+  footer { max-width:1080px; margin:0 auto 30px; padding:0 16px; }
+  .warn { border-left:none; background:#FFF6EC; border:1px solid #F1D2AE; color:#7A4A12; padding:10px 14px; border-radius:6px; font-size:13px; margin-bottom:12px; }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } .res-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Prostate Cancer Competing-Risk Calculator</h1>
+  <p>Absolute risk of prostate cancer death, other-cause death and survival at 1–10 years after diagnosis &middot; research version</p>
+</header>
+<main>
+  <section class="card" aria-label="Patient characteristics">
+    <h2>Patient at diagnosis</h2>
+    <div class="row">
+      <div><label for="age">Age (years)</label><input id="age" type="number" min="40" max="95" value="66"></div>
+      <div><label for="psa">PSA (ng/mL)</label><input id="psa" type="number" min="0.1" max="500" step="0.1" value="8.5"></div>
+    </div>
+    <label for="gleason">Biopsy Gleason score</label>
+    <select id="gleason"><option value="6">6 or lower (GG1)</option><option value="7" selected>7 (GG2–3)</option><option value="8">8 (GG4)</option><option value="9">9–10 (GG5)</option></select>
+    <label for="race">Race and ethnicity</label>
+    <select id="race"><option value="NHW">Non-Hispanic White</option><option value="NHB">Non-Hispanic Black</option><option value="Hispanic">Hispanic</option><option value="NHAPI">Non-Hispanic Asian or Pacific Islander</option><option value="NHAIAN">Non-Hispanic American Indian or Alaska Native</option><option value="Unknown">Unknown / prefer not to say</option></select>
+    <div class="hint">Included because removing it mis-calibrated other-cause mortality in our validation (see note).</div>
+    <label for="marital">Marital status</label>
+    <select id="marital"><option value="Married">Married / partnered</option><option value="Single">Single</option><option value="Divorced/Separated">Divorced / separated</option><option value="Widowed">Widowed</option><option value="Unknown">Unknown</option></select>
+    <label for="income">County median household income ($1000s)</label>
+    <input id="income" type="number" min="20" max="200" value="75">
+    <div class="hint">Leave blank if unknown.</div>
+    <label for="rural">County type</label>
+    <select id="rural"><option value="Metro >=1M">Metro area ≥1 million</option><option value="Metro 250k-1M">Metro 250k–1 million</option><option value="Metro <250k">Metro &lt;250k</option><option value="Nonmetro adjacent">Non-metro, adjacent to metro</option><option value="Nonmetro nonadjacent">Non-metro, not adjacent</option><option value="Unknown">Unknown</option></select>
+  </section>
+
+  <section class="card" aria-label="Predicted outcomes">
+    <h2>Predicted outcomes</h2>
+    <div class="res-grid">
+      <div class="horizon"><h3>At 5 years</h3><div class="bar" id="bar5"></div><table class="nums" id="t5"></table></div>
+      <div class="horizon"><h3>At 10 years</h3><div class="bar" id="bar10"></div><table class="nums" id="t10"></table></div>
+    </div>
+    <div class="legend"><span><span class="sw" style="background:var(--pc)"></span>Prostate cancer death</span><span><span class="sw" style="background:var(--oc)"></span>Death from other causes</span><span><span class="sw" style="background:var(--alive)"></span>Alive</span></div>
+    <div class="le" id="le"></div>
+    <h2 style="margin-top:18px">Cumulative incidence over time</h2>
+    <p class="note" style="margin:2px 0 6px">Dots: predicted risk at the end of each year after diagnosis.</p>
+    <svg id="curve" viewBox="0 0 640 260" width="100%" role="img" aria-label="Cumulative incidence curves"></svg>
+  </section>
+</main>
+<footer>
+  <div class="warn"><b>Research use only.</b> Not validated for clinical decision-making. Estimates come from a model developed on a SEER registry extract (SEER Research Data, 17 registries, Nov 2025 submission (diagnoses 2000-2023), linked to time-dependent county income/rurality; n=330,822) and will be refitted on the complete release before any clinical use. Risks are population averages for men with similar characteristics. They do not include clinical T stage, biopsy core involvement, MRI, comorbidity or performance status, and should be interpreted alongside clinical judgement.</div>
+  <p class="note"><b>Model.</b> Discrete-time competing-risk multinomial logistic regression with restricted cubic splines for age and PSA, fitted to men with histologically confirmed prostate adenocarcinoma diagnosed 2010–2018 (SEER). In cross-validation it was well calibrated overall and in every racial and ethnic group. XGBoost and other machine-learning models did not meaningfully outperform it. <b>Life expectancy.</b> "Life expectancy ≥10 years" corresponds to a predicted 10-year all-cause mortality below 50%, the threshold used in NCCN/AUA guidance for curative treatment. <b>Why race is included.</b> In validation, refitting without race left discrimination unchanged but under-predicted other-cause mortality in Black men (observed:expected 1.24) and over-predicted it in Asian/Pacific Islander (0.85) and Hispanic (0.90) men, because race stands in for unmeasured comorbidity and structural factors. Horizons use survival months.</p>
+</footer>
+<script>window.PC_MODEL = {"columns": ["age_s0", "age_s1", "age_s2", "lpsa_s0", "lpsa_s1", "lpsa_s2", "gl_7", "gl_8", "gl_9-10", "race_NHB", "race_Hispanic", "race_NHAPI", "race_NHAIAN", "race_Unknown", "mar_Single", "mar_Divorced/Separated", "mar_Widowed", "mar_Unknown", "inc_Q2", "inc_Q3", "inc_Q4", "inc_Unknown", "rur_Metro 250k-1M", "rur_Metro <250k", "rur_Nonmetro adjacent", "rur_Nonmetro nonadjacent", "rur_Unknown", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8", "k9", "k10", "kx_age_s0", "kx_lpsa_s0", "kx_gl_7", "kx_gl_8", "kx_gl_9-10"], "mean": [64.85903937702189, 5.5635518007346505, 0.7297806059099315, 2.0116958495537083, 0.24549481795375117, 0.05002297120284781, 0.40509278655685405, 0.1018114855324704, 0.07714240741509347, 0.15554170324433833, 0.0988869685339356, 0.05383515419005876, 0.004002465224129438, 0.011849599401078966, 0.10483310792873403, 0.07546929707438665, 0.029911986486687556, 0.12063270431484702, 0.33266429802586295, 0.17672516744807798, 0.2316848647924803, 0.0, 0.2161808916938079, 0.0798108480825208, 0.06775568281931427, 0.0449147704357918, 0.0006014269794817861, 0.12613325523135752, 0.12296519163045444, 0.1195504489949983, 0.11579074726519092, 0.09911367831331057, 0.08343546367435861, 0.06927138844273484, 0.056486366480469674, 0.04512660116228896, 0.03357654058888159, 24.933497603297823, 0.7602525456261704, 0.15510927098122654, 0.036597810586524435, 0.02465556950357998], "scale": [8.246827906472639, 7.168274309151287, 1.4481257816837152, 0.7912582559413861, 0.4742092246106563, 0.12995605805731317, 0.4909099926019607, 0.302400242966407, 0.26681727154233703, 0.3624203109597867, 0.29851019411086116, 0.2256921140921662, 0.0631383045089039, 0.10820899405831713, 0.30633825652493424, 0.26414708454473734, 0.17034453190844656, 0.3256999462151226, 0.4711674467159449, 0.3814359482777243, 0.4219087439465677, 1.0, 0.4116390576224248, 0.27100014134843103, 0.25132618300726794, 0.20711695689269846, 0.02451663241699678, 0.3319994836684219, 0.3283972491933208, 0.32443510774898054, 0.3199738272311653, 0.29881458646544706, 0.2765393047575758, 0.25391507081296016, 0.23085852135518792, 0.2075817695025954, 0.180136494112006, 18.540773020344375, 0.6441124294123153, 0.25941584398544265, 0.13938864157038336, 0.1120103792451424], "coef": [[-0.12466565871914001, -0.14076796195901697, 0.006743065360149617, 0.09043776888058046, -1.1897879091970678, 0.8509882241053842, -0.1448848128955255, -0.21234969155871128, -0.29510212310709866, -0.023914469144906813, 0.022748879175995402, 0.04731710837585688, -0.004367900533162465, 0.11579645573600628, -0.08095292441905923, -0.07125571324028879, -0.03491763675460234, -0.04051864194045993, 0.04819116261286707, 0.07048797556962781, 0.08736207469804001, 0.0, 0.00483252432467435, 0.00240465062489134, -0.0074679227352476086, -0.007339814923801104, 0.002283218096294328, -0.08734663914997279, -0.10044805104487997, -0.09968061868755587, -0.09703834668227201, -0.10386339694536995, -0.09947995070175708, -0.09107538072339119, -0.07643528663474397, -0.07194385220679628, -0.06445711006374835, -0.35828004273287595, 0.10784836286628585, -0.000143687779440876, 0.022196853941100474, 0.04364775431115344], [-0.15483116638854408, 0.04493045939126173, 0.04635683033722754, -0.12913061446912066, 1.1773314097248837, -0.7345348674182434, 0.25118148168546817, 0.36419534819519866, 0.47270060246584383, -0.05426173376088323, -0.0017006636567931093, -0.03519561380506652, 0.0023058553569661375, -0.061012751411432746, 0.017625309050152985, 0.014661573319980364, 1.697321736340201e-05, -0.010956614437171674, 0.013156460668469157, -0.011334721014654403, -0.02215170510126511, 0.0, -0.014783963542136794, -0.014531879220530822, -0.016448019747911147, -0.010793881013064789, -0.00439605922080287, 0.09310070994396726, 0.11469066190726893, 0.1131505469128754, 0.12422275350567787, 0.138624049840682, 0.1479962599285689, 0.14944717410121564, 0.13889796534703847, 0.13756468150562584, 0.12415404616539279, 0.10763923009669929, -0.1210502708218893, -0.020726473138826362, -0.050757528728607476, -0.06794944256650641], [0.2794968251075109, 0.09583750256713211, -0.05309989569751928, 0.03869284558833652, 0.012456499471985056, -0.11645335668679674, -0.10629666878979147, -0.15184565663641025, -0.17759847935867, 0.07817620290569793, -0.0210482155192449, -0.012121494571519986, 0.002062045176256768, -0.05478370432450697, 0.06332761536889349, 0.05659413992042081, 0.03490066353712912, 0.0514752563771561, -0.061347623281490495, -0.059153254554436874, -0.06521036959680776, 0.0, 0.009951439217733917, 0.012127228595268612, 0.023915942482851796, 0.018133695936791514, 0.0021128411243768698, -0.005754070794005599, -0.014242610862590464, -0.013469928225408516, -0.027184406823348377, -0.03476065289524753, -0.048516309226894795, -0.0583717933778809, -0.06246267871241676, -0.06562082929870683, -0.05969693610170274, 0.2506408126361031, 0.013201907956722131, 0.020870160918529945, 0.028560674787252122, 0.024301688255014182]], "intercept": [3.347535329493444, -2.341959686386762, -1.0055756431061957], "classes": [0, 1, 2], "knots_age": [52.0, 62.0, 69.0, 80.0], "knots_logpsa": [1.0647107369924282, 1.7227665977411035, 2.163323025660538, 4.039536325727106], "k_max": 10, "income_quartile_cuts_k": [67.4995, 82.4995, 97.4995], "data_version": "SEER Research Data, 17 registries, Nov 2025 submission (diagnoses 2000-2023), linked to time-dependent county income/rurality", "n": 330822, "horizon_definition": "survival months", "horizon_offset": 1, "dx_range": "2010\u20132018"};</script>
+<script>// Prediction engine for the prostate cancer competing-risk calculator.
+// Reproduces the discrete-time multinomial logistic regression (restricted cubic splines,
+// interval-specific baseline, time-varying effects) exported by 09_export_calculator.py.
+(function (root) {
+  function rcs(x, k) {                       // Harrell restricted cubic spline basis (incl. linear term)
+    const K = k.length, d = Math.pow(k[K - 1] - k[0], 2), out = [x];
+    const p3 = (v) => Math.pow(Math.max(v, 0), 3);
+    for (let j = 0; j < K - 2; j++) {
+      out.push((p3(x - k[j]) - p3(x - k[K - 2]) * (k[K - 1] - k[j]) / (k[K - 1] - k[K - 2])
+               + p3(x - k[K - 1]) * (k[K - 2] - k[j]) / (k[K - 1] - k[K - 2])) / d);
+    }
+    return out;
+  }
+
+  function baseline(m, p) {
+    const f = {};
+    rcs(p.age, m.knots_age).forEach((v, j) => (f["age_s" + j] = v));
+    const lpsa = Math.log(Math.min(Math.max(p.psa, 0.1), 98));
+    rcs(lpsa, m.knots_logpsa).forEach((v, j) => (f["lpsa_s" + j] = v));
+    const g = p.gleason <= 6 ? "<=6" : p.gleason === 7 ? "7" : p.gleason === 8 ? "8" : "9-10";
+    ["7", "8", "9-10"].forEach((c) => (f["gl_" + c] = g === c ? 1 : 0));
+    ["NHB", "Hispanic", "NHAPI", "NHAIAN", "Unknown"].forEach((r) => (f["race_" + r] = p.race === r ? 1 : 0));
+    ["Single", "Divorced/Separated", "Widowed", "Unknown"].forEach((r) => (f["mar_" + r] = p.marital === r ? 1 : 0));
+    let q = "Unknown";
+    if (p.income_k !== null && p.income_k !== undefined && !isNaN(p.income_k)) {
+      const c = m.income_quartile_cuts_k;
+      q = p.income_k <= c[0] ? "Q1" : p.income_k <= c[1] ? "Q2" : p.income_k <= c[2] ? "Q3" : "Q4";
+    }
+    ["Q2", "Q3", "Q4", "Unknown"].forEach((c) => (f["inc_" + c] = q === c ? 1 : 0));
+    ["Metro 250k-1M", "Metro <250k", "Nonmetro adjacent", "Nonmetro nonadjacent", "Unknown"]
+      .forEach((c) => (f["rur_" + c] = p.rurality === c ? 1 : 0));
+    return f;
+  }
+
+  function predict(m, p) {
+    const base = baseline(m, p), K = m.k_max;
+    const pcsm = [], ocm = [];
+    let S = 1, c1 = 0, c2 = 0;
+    for (let k = 0; k <= K; k++) {
+      const f = Object.assign({}, base);
+      for (let j = 1; j <= K; j++) f["k" + j] = k === j ? 1 : 0;
+      const kc = k / K;
+      ["age_s0", "lpsa_s0", "gl_7", "gl_8", "gl_9-10"].forEach((c) => (f["kx_" + c] = kc * f[c]));
+      const z = m.columns.map((c, i) => ((f[c] === undefined ? 0 : f[c]) - m.mean[i]) / m.scale[i]);
+      const eta = m.coef.map((row, cl) => m.intercept[cl] + row.reduce((s, b, i) => s + b * z[i], 0));
+      const mx = Math.max(...eta), ex = eta.map((e) => Math.exp(e - mx)), sum = ex.reduce((a, b) => a + b, 0);
+      const pr = ex.map((e) => e / sum);               // classes [0 survive, 1 PCSM, 2 OCM]
+      c1 += S * pr[1]; c2 += S * pr[2]; S *= 1 - pr[1] - pr[2];
+      pcsm.push(c1); ocm.push(c2);
+    }
+    return { pcsm, ocm };
+  }
+
+  const api = { rcs, baseline, predict };
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PCCalc = api;
+})(typeof window !== "undefined" ? window : this);
+</script>
+<script>
+(function () {
+  const m = window.PC_MODEL;
+  const $ = (id) => document.getElementById(id);
+  const pct = (x) => (100 * x).toFixed(1) + "%";
+  function read() {
+    const inc = $("income").value.trim();
+    return { age: +$("age").value, psa: +$("psa").value, gleason: +$("gleason").value, race: $("race").value,
+             marital: $("marital").value, income_k: inc === "" ? null : +inc, rurality: $("rural").value };
+  }
+  function bar(el, pc, oc) {
+    el.innerHTML = `<div style="width:${100*pc}%;background:var(--pc)"></div><div style="width:${100*oc}%;background:var(--oc)"></div><div style="flex:1;background:var(--alive)"></div>`;
+  }
+  function table(el, pc, oc) {
+    el.innerHTML = `<tr><td>Prostate cancer death</td><td>${pct(pc)}</td></tr><tr><td>Death from other causes</td><td>${pct(oc)}</td></tr><tr><td>All-cause death</td><td>${pct(pc+oc)}</td></tr><tr><td>Alive</td><td>${pct(1-pc-oc)}</td></tr>`;
+  }
+  function curve(r) {
+    const W = 640, H = 260, L = 50, R = 20, T = 14, B = 40, xs = (k) => L + (W - L - R) * k / 10;
+    // CIF index k = risk by the end of year k + offset (offset 1 for month-resolution follow-up); start at 0 at diagnosis
+    const o = m.horizon_offset || 0, last = 10 - o;
+    const pts = (arr) => [[0, 0]].concat(arr.slice(0, last + 1).map((v, k) => [k + o, v]));
+    const ymax = Math.max(0.1, Math.ceil(10 * (r.pcsm[last] + r.ocm[last]) * 1.1) / 10);
+    const ys = (v) => T + (H - T - B) * (1 - v / ymax);
+    const path = (arr) => pts(arr).map(([x, v], i) => (i ? "L" : "M") + xs(x).toFixed(1) + "," + ys(v).toFixed(1)).join("");
+    const dots = (arr, col) => pts(arr).slice(1).map(([x, v]) => `<circle cx="${xs(x).toFixed(1)}" cy="${ys(v).toFixed(1)}" r="3" fill="${col}"/>`).join("");
+    let s = "";
+    for (let t = 0; t <= ymax + 1e-9; t += ymax / 5) s += `<line x1="${L}" x2="${W-R}" y1="${ys(t)}" y2="${ys(t)}" stroke="#EEF1F5"/><text x="${L-8}" y="${ys(t)+4}" font-size="12" text-anchor="end" fill="#5B6472">${Math.round(100*t)}%</text>`;
+    for (let k = 0; k <= 10; k += 1) s += `<text x="${xs(k)}" y="${H-B+18}" font-size="12" text-anchor="middle" fill="#5B6472">${k}</text>`;
+    s += `<text x="${(L+W-R)/2}" y="${H-4}" font-size="12" text-anchor="middle" fill="#5B6472">Years since diagnosis</text>`;
+    s += `<line x1="${L}" x2="${L}" y1="${T}" y2="${H-B}" stroke="#9AA5B5"/><line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" stroke="#9AA5B5"/>`;
+    const all = r.pcsm.map((v, k) => v + r.ocm[k]);
+    s += `<path d="${path(all)}" fill="none" stroke="#7D8796" stroke-width="2" stroke-dasharray="5 4"/>` + dots(all, "#7D8796");
+    s += `<path d="${path(r.ocm)}" fill="none" stroke="#1F3A68" stroke-width="2.5"/>` + dots(r.ocm, "#1F3A68");
+    s += `<path d="${path(r.pcsm)}" fill="none" stroke="#B23A3A" stroke-width="2.5"/>` + dots(r.pcsm, "#B23A3A");
+    const lab = (arr, txt, col) => `<text x="${xs(10)-4}" y="${ys(arr[last])-7}" font-size="12" text-anchor="end" fill="${col}" font-weight="bold">${txt}</text>`;
+    s += lab(all, "All-cause", "#5B6472") + lab(r.ocm, "Other causes", "#1F3A68") + lab(r.pcsm, "Prostate cancer", "#B23A3A");
+    $("curve").innerHTML = s;
+  }
+  function update() {
+    const p = read();
+    if (!(p.age >= 40 && p.age <= 95 && p.psa > 0)) return;
+    const r = PCCalc.predict(m, p);
+    const o = m.horizon_offset || 0, i5 = 5 - o, i10 = 10 - o;   // CIF index for 5- and 10-year risk
+    bar($("bar5"), r.pcsm[i5], r.ocm[i5]); table($("t5"), r.pcsm[i5], r.ocm[i5]);
+    bar($("bar10"), r.pcsm[i10], r.ocm[i10]); table($("t10"), r.pcsm[i10], r.ocm[i10]);
+    const acm10 = r.pcsm[i10] + r.ocm[i10];
+    const ratio = r.ocm[i10] / Math.max(r.pcsm[i10], 1e-6);
+    $("le").innerHTML = (acm10 < 0.5
+        ? `Estimated life expectancy <b>≥10 years</b> (10-year all-cause mortality ${pct(acm10)}).`
+        : `Estimated life expectancy <b>&lt;10 years</b> (10-year all-cause mortality ${pct(acm10)}).`) +
+      (ratio >= 0.9 && ratio <= 1.1 ? ` Death from other causes and prostate cancer death are <b>about equally likely</b> at 10 years.`
+       : ` Death from other causes is <b>${ratio > 1 ? ratio.toFixed(1) + "× more" : (1/ratio).toFixed(1) + "× less"} likely</b> than prostate cancer death at 10 years.`);
+    curve(r);
+  }
+  document.querySelectorAll("input,select").forEach((el) => el.addEventListener("input", update));
+  update();
+})();
+</script>
+</body>
+</html>
