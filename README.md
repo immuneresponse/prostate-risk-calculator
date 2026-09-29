@@ -3,7 +3,12 @@
 Web calculator for 1- to 10-year risks of prostate cancer death, death from other causes and all-cause
 death after diagnosis of prostate adenocarcinoma. It implements a discrete-time multinomial logistic
 regression (restricted cubic splines) developed on the SEER Research Data, 17 registries, November 2025
-submission (first primary prostate adenocarcinoma diagnosed 2010–2018).
+submission: 130,634 men with first primary prostate adenocarcinoma diagnosed 2010–2015 with complete
+clinical information.
+
+Inputs: age, PSA, biopsy grade group, clinical T stage, regional nodes (cN), distant metastasis
+(M0, M1a, M1b, M1c), numbers of positive and examined biopsy cores, race and ethnicity, marital status,
+county median household income and county type.
 
 **Research use only. Not validated for clinical decision-making.**
 
