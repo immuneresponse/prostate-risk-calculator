@@ -12,9 +12,14 @@ county median household income and county type.
 
 **Research use only. Not validated for clinical decision-making.**
 
+The page summarizes the 2026 American Cancer Society screening update and the
+study's exploratory post-diagnosis outcomes by tumor features. The calculator
+estimates outcomes after diagnosis. Its output does not determine screening
+eligibility. [ACS guideline](https://doi.org/10.3322/caac.70112).
+
 - Live page: https://immuneresponse.github.io/prostate-risk-calculator/
 - Runs entirely in the browser; no data are sent anywhere.
 - The file contains only model coefficients and scaling constants; no individual-level data.
 
-Manuscript in preparation (Song J, Sahu R, Chavarriaga Soto J, Herrera-Caceres J, Raman JD;
+Manuscript in preparation (Song J, Chavarriaga Soto J, Herrera-Caceres J, Raman JD;
 Department of Urology, Penn State Health Milton S. Hershey Medical Center).
